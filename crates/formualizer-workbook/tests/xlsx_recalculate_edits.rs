@@ -4,6 +4,7 @@
 #[path = "support/cached_reader.rs"]
 mod cached_reader;
 use crate::cached_reader::{Data, Xlsx};
+use formualizer_eval::engine::Dialect;
 use formualizer_workbook::{
     LiteralValue, XlsxCellContent, XlsxCellEdit, XlsxRecalcView, XlsxRecalculateOptions,
     recalculate_xlsx_bytes, recalculate_xlsx_bytes_with_edits,
@@ -181,6 +182,21 @@ fn edits_beside_unaddressed_rows_keep_their_places() {
 }
 
 #[test]
+fn libreoffice_dialect_writes_an_empty_result_as_zero() {
+    let source = package(
+        "<row r=\"1\"><c r=\"A1\"/><c r=\"B1\"><f>A1</f><v>7</v></c></row>",
+        false,
+    );
+    let mut options = XlsxRecalculateOptions::default();
+    options.eval_config.dialect = Dialect::LibreOffice;
+    let out = recalculate_xlsx_bytes(&source, options).unwrap();
+    assert_eq!(
+        values(&out.bytes).get_value((0, 1)),
+        Some(&Data::Float(0.0))
+    );
+}
+
+#[test]
 fn legacy_formula_evidence_always_reads_every_formula_as_excel_does() {
     // No calc chain, as from a template writer: B2 =IFERROR(A1:A2,0) is a
     // legacy formula to Excel, which intersects A1:A2 with row 2.
@@ -212,4 +228,23 @@ fn without_legacy_evidence_the_same_formula_is_read_as_dynamic() {
         values(&out.bytes).get_value((1, 1)),
         Some(&Data::Float(1.0))
     );
+}
+
+#[test]
+fn libreoffice_dialect_reads_constant_empty_text_as_empty() {
+    // A1 holds a constant empty string; Calc reads it as an empty cell, so
+    // ISBLANK(A1) is TRUE and A1+1 is 1 under that dialect.
+    let rows = "<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t></t></is></c><c r=\"B1\"><f>ISBLANK(A1)</f><v>0</v></c><c r=\"C1\"><f>A1+1</f><v>0</v></c></row>";
+    let mut options = XlsxRecalculateOptions::default();
+    options.eval_config.dialect = Dialect::LibreOffice;
+    let out = recalculate_xlsx_bytes(&package(rows, false), options).unwrap();
+    let got = values(&out.bytes);
+    assert_eq!(got.get_value((0, 1)), Some(&Data::Bool(true)));
+    assert_eq!(got.get_value((0, 2)), Some(&Data::Float(1.0)));
+
+    // Excel keeps the empty string: not blank, and #VALUE! in arithmetic.
+    let out = recalculate_xlsx_bytes(&package(rows, false), Default::default()).unwrap();
+    let got = values(&out.bytes);
+    assert_eq!(got.get_value((0, 1)), Some(&Data::Bool(false)));
+    assert!(matches!(got.get_value((0, 2)), Some(Data::Error(_))));
 }

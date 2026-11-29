@@ -357,7 +357,8 @@ fn cell_xml(
             let value = engine
                 .get_cell_value(&edit.sheet, edit.row, edit.col)
                 .unwrap_or(LiteralValue::Empty);
-            let cache = Cache::from_value(value, engine.config.date_system)?;
+            let cache =
+                Cache::from_value(published_value(engine, value), engine.config.date_system)?;
             let formula = quick_xml::escape::escape(text.trim_start_matches('='));
             let value = match cache {
                 Cache::Empty => String::new(),
@@ -369,6 +370,19 @@ fn cell_xml(
             )
         }
     })
+}
+
+/// A formula's value as a cache records it. LibreOffice writes a formula whose
+/// result is an empty cell as 0, which its own empty-result rule reads back.
+pub(super) fn published_value(engine: &Engine<WBResolver>, value: LiteralValue) -> LiteralValue {
+    match value {
+        LiteralValue::Empty
+            if engine.config.dialect == formualizer_eval::engine::Dialect::LibreOffice =>
+        {
+            LiteralValue::Number(0.0)
+        }
+        other => other,
+    }
 }
 
 fn edit_place(edit: &XlsxCellEdit) -> String {

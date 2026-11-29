@@ -119,7 +119,13 @@ pub(super) fn scan(
             date_system,
             limits: &limits,
         }) {
-            Ok(sink) => Some(sink),
+            Ok(mut sink) => {
+                // The LibreOffice dialect reads a constant empty-text cell as
+                // an empty cell, as the native loader does under it.
+                sink.empty_text_as_blank =
+                    options.eval_config.dialect == formualizer_eval::engine::Dialect::LibreOffice;
+                Some(sink)
+            }
             Err(error) => {
                 first = Some((0, error));
                 None

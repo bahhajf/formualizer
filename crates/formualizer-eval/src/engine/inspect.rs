@@ -999,11 +999,12 @@ impl<R: EvaluationContext> Engine<R> {
         let cached_value = self.read_cell_value(&address.sheet, address.row, address.column);
         let (canonical_formula, volatile, staleness) = match formula {
             Some(view) => {
-                // `read_cell_value` maps LiteralValue::Empty to `None`, which
-                // would classify an evaluated Empty result as NeverEvaluated.
-                // No current builtin caches a true Empty (blank-derived formula
-                // results are normalized), so that state is currently unreachable.
-                let staleness = if cached_value.is_none() {
+                // `read_cell_value` maps LiteralValue::Empty to `None`. Only the
+                // LibreOffice dialect keeps an evaluated Empty result (a
+                // blank-derived result); a clean formula there has been
+                // evaluated, so its absent value is that result.
+                let keeps_empty = self.config.dialect == crate::engine::Dialect::LibreOffice;
+                let staleness = if cached_value.is_none() && !(keeps_empty && !view.dirty) {
                     Staleness::NeverEvaluated
                 } else if view.dirty {
                     Staleness::Dirty
@@ -1070,11 +1071,15 @@ impl<R: EvaluationContext> Engine<R> {
         let vertex = self.graph.get_vertex_for_cell(&source.cell_ref(key));
         let has_formula = staged || vertex.is_some_and(|v| self.graph.has_formula(v));
         let value = self.read_cell_value(&address.sheet, address.row, address.column);
+        let dirty = staged || vertex.is_some_and(|v| self.graph.is_dirty(v));
+        // See `snapshot_for_key`: under the LibreOffice dialect a clean
+        // formula without a value holds an evaluated Empty result.
+        let keeps_empty = self.config.dialect == crate::engine::Dialect::LibreOffice;
         let staleness = if !has_formula {
             Staleness::Current
-        } else if value.is_none() {
+        } else if value.is_none() && !(keeps_empty && !dirty) {
             Staleness::NeverEvaluated
-        } else if staged || vertex.is_some_and(|v| self.graph.is_dirty(v)) {
+        } else if dirty {
             Staleness::Dirty
         } else {
             Staleness::Current

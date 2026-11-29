@@ -764,7 +764,7 @@ fn recalculate_xlsx_bytes(
     gen_stub_pyfunction(module = "formualizer.formualizer_py")
 )]
 #[pyfunction]
-#[pyo3(signature = (path, output=None, *, error_location_limit=None, rng_seed=None, deterministic_timestamp_utc=None, deterministic_timezone=None, external_links="cached", profile="strict", calculation=None, require_complete=false, limits=None, physical_telemetry=false, decide=None, legacy_formulas="calc_chain"))]
+#[pyo3(signature = (path, output=None, *, error_location_limit=None, rng_seed=None, deterministic_timestamp_utc=None, deterministic_timezone=None, external_links="cached", profile="strict", calculation=None, require_complete=false, limits=None, physical_telemetry=false, dialect=None, decide=None, legacy_formulas="calc_chain"))]
 #[allow(clippy::too_many_arguments)]
 fn recalculate_xlsx_file(
     py: Python<'_>,
@@ -780,6 +780,7 @@ fn recalculate_xlsx_file(
     require_complete: bool,
     limits: Option<&Bound<'_, PyAny>>,
     physical_telemetry: bool,
+    dialect: Option<&str>,
     decide: Option<Py<PyAny>>,
     legacy_formulas: &str,
 ) -> PyResult<Py<PyAny>> {
@@ -804,6 +805,11 @@ fn recalculate_xlsx_file(
             )));
         }
     };
+    if let Some(dialect) = dialect {
+        options.eval_config.dialect = dialect
+            .parse()
+            .map_err(PyErr::new::<pyo3::exceptions::PyValueError, _>)?;
+    }
     let config = options.eval_config.clone();
     let input = std::path::PathBuf::from(path);
     let output = output.map(std::path::PathBuf::from);

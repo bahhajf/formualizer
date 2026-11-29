@@ -106,8 +106,15 @@ pub(super) fn project_formula(
             return Err(unsupported("materialized multi-cell dynamic spill", sheet));
         }
     };
+    // Under the LibreOffice dialect a formula's empty result is published as
+    // no value; it is a result all the same.
+    let value = snapshot.value.or_else(|| {
+        (snapshot.has_formula
+            && engine.config.dialect == formualizer_eval::engine::Dialect::LibreOffice)
+            .then_some(LiteralValue::Empty)
+    });
     let value = validated_result(
-        snapshot.value,
+        value,
         snapshot.has_formula,
         snapshot.staleness,
         coerced,
@@ -146,7 +153,7 @@ pub(super) fn project_formula(
             (None, _) => Shape::Collapsed,
         }
     };
-    let cache = Cache::from_value(value, date_system)?;
+    let cache = Cache::from_value(super::edits::published_value(engine, value), date_system)?;
     if prior.is_none() && !matches!(shape, Shape::Spill(_)) {
         // Fresh unmarked 1x1/blocked/error provenance is deferred (plan
         // §1.4): an ordinary formula without a multi-cell spill is a scalar.

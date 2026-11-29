@@ -276,6 +276,10 @@ impl<'a> ValueSink<'a> {
                 }
             }
         };
+        let scalar = match scalar {
+            Scalar::Text(text) if self.empty_text_as_blank && text.is_empty() => Scalar::Empty,
+            other => other,
+        };
         self.store(row, col, RowValue { scalar, format }, true)
     }
     /// Already-decoded compatible cells need neither raw attribute spans nor
