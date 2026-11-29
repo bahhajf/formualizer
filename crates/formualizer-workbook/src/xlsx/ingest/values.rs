@@ -126,6 +126,9 @@ pub(in crate::xlsx) struct ValueSink<'a> {
     values: usize,
     formulas: usize,
     used_sparse: bool,
+    /// Constant cells holding empty text are stored as empty cells (the
+    /// LibreOffice dialect reads them so).
+    pub(in crate::xlsx) empty_text_as_blank: bool,
 }
 impl<'a> ValueSink<'a> {
     pub(in crate::xlsx) fn new(context: Context<'a>) -> Result<Self, IoError> {
@@ -171,6 +174,7 @@ impl<'a> ValueSink<'a> {
             values: 0,
             formulas: 0,
             used_sparse: sparse,
+            empty_text_as_blank: false,
         })
     }
     fn coordinate(&mut self, row: u32, col: u32) -> Result<(usize, usize), IoError> {
@@ -320,6 +324,12 @@ impl<'a> ValueSink<'a> {
                     self.context.name,
                 ));
             }
+        };
+        let scalar = match scalar {
+            Scalar::Text(text) if count_value && self.empty_text_as_blank && text.is_empty() => {
+                Scalar::Empty
+            }
+            other => other,
         };
         self.store(row, col, RowValue { scalar, format }, count_value)
     }

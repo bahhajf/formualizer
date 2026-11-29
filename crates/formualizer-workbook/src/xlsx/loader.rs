@@ -287,6 +287,8 @@ pub struct NativeXlsxAdapter {
     external: Option<Arc<crate::CachedExternalLinkValues>>,
     admission_error: Option<IoError>,
     debug_load: bool,
+    /// Store constant empty-text cells as empty (the engine's LibreOffice dialect).
+    empty_text_as_blank: bool,
     load_clock: timing::Timer,
     package_ms: f64,
     external_formulas_ms: f64,
@@ -642,6 +644,7 @@ impl NativeXlsxAdapter {
             load_clock,
             package_ms,
             external_formulas_ms: 0.0,
+            empty_text_as_blank: false,
         })
     }
     fn finish_read<T>(&self, result: Result<T, IoError>) -> Result<T, IoError> {
@@ -850,7 +853,7 @@ impl NativeXlsxAdapter {
         let scan_timer = timing::Timer::start(self.debug_load);
         let mut xml = cells::CellXml::new(&sheet.data, &self.options);
         let dimensions = cells::header(&mut xml)?;
-        let values = ValueSink::new(Context {
+        let mut values = ValueSink::new(Context {
             name: &sheet.name,
             source: &sheet.data,
             strings: &self.strings,
@@ -860,6 +863,7 @@ impl NativeXlsxAdapter {
             date_system,
             limits,
         })?;
+        values.empty_text_as_blank = self.empty_text_as_blank;
         let reader_values = if retain_reader_values {
             Some(ValueSink::new(Context {
                 name: &sheet.name,
@@ -1271,6 +1275,8 @@ impl<R: EvaluationContext> EngineLoadStream<R> for NativeXlsxAdapter {
         if let Some(error) = self.admission_error.take() {
             return Err(error);
         }
+        self.empty_text_as_blank =
+            engine.config.dialect == formualizer_eval::engine::Dialect::LibreOffice;
         self.budget.check()?;
         if self.date_system == DateSystem::Excel1904 {
             engine.config.date_system = DateSystem::Excel1904;

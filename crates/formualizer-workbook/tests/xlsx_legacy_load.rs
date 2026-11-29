@@ -797,3 +797,31 @@ fn issue_597_cse_sparse_sheet_over_cap_preservation_and_reader_cache() {
         assert!(wb.engine().formula_parse_diagnostics().is_empty());
     }
 }
+
+#[test]
+fn libreoffice_dialect_reads_a_constant_empty_text_cell_as_empty() {
+    // A1 holds empty text (`t="str"` with no characters); B1 and C1 read it.
+    let rows = "<row r=\"1\"><c r=\"A1\" t=\"str\"><v></v></c>\
+                <c r=\"B1\"><f>A1=0</f></c><c r=\"C1\"><f>A1&amp;\"x\"</f></c></row>";
+    for (dialect, expected) in [
+        (
+            formualizer_eval::engine::Dialect::Excel,
+            LiteralValue::Boolean(false),
+        ),
+        (
+            formualizer_eval::engine::Dialect::LibreOffice,
+            LiteralValue::Boolean(true),
+        ),
+    ] {
+        let mut config = WorkbookConfig::ephemeral();
+        config.eval.dialect = dialect;
+        let mut wb = load_config(package_without_metadata(rows), 0, config);
+        wb.evaluate_all().unwrap();
+        assert_eq!(wb.get_value("Probe", 1, 2), Some(expected), "{dialect}");
+        assert_eq!(
+            wb.get_value("Probe", 1, 3),
+            Some(LiteralValue::Text("x".into())),
+            "{dialect}"
+        );
+    }
+}
