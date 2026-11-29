@@ -8030,6 +8030,7 @@
     ],
     "caps": [
       "PURE",
+      "RETURNS_REFERENCE",
       "SHORT_CIRCUIT"
     ],
     "category": "logical_ext",
@@ -8042,7 +8043,7 @@
     "shortSummary": "Returns a fallback when the first expression evaluates to any error.",
     "signature": "=IFERROR(value, value_if_error)",
     "typeName": "IfErrorFn",
-    "uniqueShare": 0.6812865497076024,
+    "uniqueShare": 0.6581920903954802,
     "variadic": false
   },
   "logical-ext/ifna": {
@@ -8079,6 +8080,7 @@
     ],
     "caps": [
       "PURE",
+      "RETURNS_REFERENCE",
       "SHORT_CIRCUIT"
     ],
     "category": "logical_ext",
@@ -8091,7 +8093,7 @@
     "shortSummary": "Returns a fallback only when the first expression is `#N/A`.",
     "signature": "=IFNA(value, value_if_na)",
     "typeName": "IfNaFn",
-    "uniqueShare": 0.47342995169082125,
+    "uniqueShare": 0.4474885844748858,
     "variadic": false
   },
   "logical-ext/ifs": {

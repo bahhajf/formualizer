@@ -458,9 +458,12 @@ where
                 self.criteria_kernel_members_for_test
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 self.record_derived_format_at(cell_ref, None);
-                out.push(crate::engine::result_finalization::finalize_formula_result(
-                    value,
-                ));
+                out.push(
+                    crate::engine::result_finalization::finalize_formula_result_in(
+                        value,
+                        self.config.dialect,
+                    ),
+                );
                 continue;
             }
             let key_probe = self
@@ -551,7 +554,10 @@ where
             let value = result
                 .map(|(value, format)| {
                     self.record_derived_format_at(cell_ref, format);
-                    crate::engine::result_finalization::finalize_formula_result(value)
+                    crate::engine::result_finalization::finalize_formula_result_in(
+                        value,
+                        self.config.dialect,
+                    )
                 })
                 .unwrap_or_else(LiteralValue::Error);
             out.push(value);
@@ -647,7 +653,10 @@ where
                 match result {
                     Ok((value, format)) => {
                         self.record_derived_format_at(cell, format);
-                        crate::engine::result_finalization::finalize_formula_result(value)
+                        crate::engine::result_finalization::finalize_formula_result_in(
+                            value,
+                            self.config.dialect,
+                        )
                     }
                     Err(e) => LiteralValue::Error(e),
                 }

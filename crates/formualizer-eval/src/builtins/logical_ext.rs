@@ -248,7 +248,7 @@ pub struct IfErrorFn; // IFERROR(value, fallback)
 /// Variadic: false
 /// Signature: IFERROR(arg1: any@scalar, arg2: any@scalar)
 /// Arg schema: arg1{kinds=any,required=true,shape=scalar,by_ref=false,coercion=None,max=None,repeating=None,default=false}; arg2{kinds=any,required=true,shape=scalar,by_ref=false,coercion=None,max=None,repeating=None,default=false}
-/// Caps: PURE, SHORT_CIRCUIT
+/// Caps: PURE, RETURNS_REFERENCE, SHORT_CIRCUIT
 /// [formualizer-docgen:schema:end]
 impl Function for IfErrorFn {
     fn family_kernel(&self) -> Option<crate::function::FamilyKernel> {
@@ -264,9 +264,16 @@ impl Function for IfErrorFn {
     // SHORT_CIRCUIT: dispatch must not eagerly evaluate the fallback arm —
     // the eval body below evaluates arg0 first and touches arg1 only when
     // arg0 produced an error (same defect class as the IF fix in #118).
-    func_caps!(PURE, SHORT_CIRCUIT, MAY_SPILL);
+    func_caps!(PURE, SHORT_CIRCUIT, MAY_SPILL, RETURNS_REFERENCE);
     fn name(&self) -> &'static str {
         "IFERROR"
+    }
+    fn eval_reference<'a, 'b, 'c>(
+        &self,
+        args: &'c [ArgumentHandle<'a, 'b>],
+        ctx: &dyn FunctionContext<'b>,
+    ) -> Option<Result<formualizer_parse::parser::ReferenceType, ExcelError>> {
+        passed_through_reference(args, ctx, ErrorGuard::AnyError)
     }
     fn min_args(&self) -> usize {
         2
@@ -343,7 +350,7 @@ pub struct IfNaFn; // IFNA(value, fallback)
 /// Variadic: false
 /// Signature: IFNA(arg1: any@scalar, arg2: any@scalar)
 /// Arg schema: arg1{kinds=any,required=true,shape=scalar,by_ref=false,coercion=None,max=None,repeating=None,default=false}; arg2{kinds=any,required=true,shape=scalar,by_ref=false,coercion=None,max=None,repeating=None,default=false}
-/// Caps: PURE, SHORT_CIRCUIT
+/// Caps: PURE, RETURNS_REFERENCE, SHORT_CIRCUIT
 /// [formualizer-docgen:schema:end]
 impl Function for IfNaFn {
     fn propagate_format(
@@ -355,9 +362,16 @@ impl Function for IfNaFn {
 
     // SHORT_CIRCUIT: the fallback arm is evaluated only when arg0 is #N/A;
     // all other values/errors pass through without touching arg1.
-    func_caps!(PURE, SHORT_CIRCUIT, MAY_SPILL);
+    func_caps!(PURE, SHORT_CIRCUIT, MAY_SPILL, RETURNS_REFERENCE);
     fn name(&self) -> &'static str {
         "IFNA"
+    }
+    fn eval_reference<'a, 'b, 'c>(
+        &self,
+        args: &'c [ArgumentHandle<'a, 'b>],
+        ctx: &dyn FunctionContext<'b>,
+    ) -> Option<Result<formualizer_parse::parser::ReferenceType, ExcelError>> {
+        passed_through_reference(args, ctx, ErrorGuard::NaOnly)
     }
     fn min_args(&self) -> usize {
         2
@@ -408,6 +422,44 @@ impl Function for IfNaFn {
  * spreadsheet errors: they propagate as `Err` from either argument and from
  * the scan/copy loops instead of being replaced by the fallback.
  */
+
+/// LibreOffice's `IFERROR`/`IFNA` hand back a single-cell reference argument
+/// that holds no guarded error as the reference itself, so `SUM(IFERROR(A1,0))`
+/// skips text in A1 as `SUM(A1)` does; Excel's give its value (#VALUE! there).
+fn passed_through_reference<'b>(
+    args: &[ArgumentHandle<'_, 'b>],
+    ctx: &dyn FunctionContext<'b>,
+    guard: ErrorGuard,
+) -> Option<Result<formualizer_parse::parser::ReferenceType, ExcelError>> {
+    use formualizer_parse::parser::ReferenceType;
+    if ctx.dialect() != crate::engine::Dialect::LibreOffice || args.len() != 2 {
+        return None;
+    }
+    let reference = args[0].as_reference_or_eval().ok()?;
+    let single = match &reference {
+        ReferenceType::Cell { .. } => true,
+        ReferenceType::Range {
+            start_row: Some(sr),
+            start_col: Some(sc),
+            end_row: Some(er),
+            end_col: Some(ec),
+            ..
+        } => sr == er && sc == ec,
+        _ => false,
+    };
+    if !single {
+        return None;
+    }
+    match args[0].value().ok()?.into_literal() {
+        LiteralValue::Error(e)
+            if matches!(guard, ErrorGuard::AnyError)
+                || e.kind == formualizer_common::ExcelErrorKind::Na =>
+        {
+            None
+        }
+        _ => Some(Ok(reference)),
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ErrorGuard {

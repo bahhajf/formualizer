@@ -494,6 +494,11 @@ impl<'a, 'b> ArgumentHandle<'a, 'b> {
         }
     }
 
+    /// Application rules in force for the evaluation this argument belongs to.
+    pub(crate) fn dialect(&self) -> crate::engine::Dialect {
+        self.interp.context.dialect()
+    }
+
     /// Returns whether this handle represents an explicitly omitted argument slot.
     ///
     /// This is false for absent arguments, explicit empty text, and blank references.
@@ -2562,6 +2567,11 @@ pub trait EvaluationContext: Resolver + FunctionProvider + SourceResolver {
         crate::engine::DateSystem::Excel1900
     }
 
+    /// Application rules where spreadsheet applications differ. Excel by default.
+    fn dialect(&self) -> crate::engine::Dialect {
+        crate::engine::Dialect::Excel
+    }
+
     /// Optional: Build or fetch an exact-match lookup index over an Arrow-backed view.
     /// Implementations should return None if not supported or unsafe.
     fn build_lookup_index(
@@ -2741,6 +2751,11 @@ pub trait FunctionContext<'ctx> {
         crate::engine::DateSystem::Excel1900
     }
 
+    /// Application rules where spreadsheet applications differ. Excel by default.
+    fn dialect(&self) -> crate::engine::Dialect {
+        crate::engine::Dialect::Excel
+    }
+
     /// Optional: Build or fetch an exact-match lookup index over an Arrow-backed view.
     /// Returns None if not supported by the underlying context.
     fn get_lookup_index(
@@ -2912,6 +2927,10 @@ impl<'a> FunctionContext<'a> for DefaultFunctionContext<'a> {
 
     fn date_system(&self) -> crate::engine::DateSystem {
         self.base.date_system()
+    }
+
+    fn dialect(&self) -> crate::engine::Dialect {
+        self.base.dialect()
     }
 
     fn get_lookup_index(

@@ -818,6 +818,52 @@ impl Default for WorkbookLoadLimits {
     }
 }
 
+/// The spreadsheet application whose rules apply where applications differ.
+///
+/// Excel is the default and the reference everywhere else in the engine.
+/// `LibreOffice` follows LibreOffice Calc with its default settings in these
+/// respects, and in no other:
+///
+/// - Text converts to a number only when unambiguous: plain numbers and ISO
+///   8601 dates and times (`"2023-02-28"`, `"13:30"`). A date written with a
+///   month name (`"28 February 2023"`) stays text, so arithmetic, `VALUE` and
+///   the date functions give `#VALUE!` on it.
+/// - `TEXT` returns text it cannot read as a number unchanged.
+/// - A formula whose result is an empty cell (`=A1` with A1 empty) keeps an
+///   empty result: it equals both `""` and `0`. (LibreOffice joins such a
+///   result as `0`, as Excel does; here it joins as empty text.)
+/// - A constant cell holding empty text is an empty cell.
+/// - Serials before 1 March 1900 count from 30 December 1899, without
+///   Excel's 29 February 1900.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Dialect {
+    #[default]
+    Excel,
+    LibreOffice,
+}
+
+impl std::fmt::Display for Dialect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Dialect::Excel => "excel",
+            Dialect::LibreOffice => "libreoffice",
+        })
+    }
+}
+
+impl std::str::FromStr for Dialect {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().as_str() {
+            "excel" => Ok(Dialect::Excel),
+            "libreoffice" | "calc" => Ok(Dialect::LibreOffice),
+            other => Err(format!(
+                "unknown dialect {other:?}: use \"excel\" or \"libreoffice\""
+            )),
+        }
+    }
+}
+
 /// Controls whether temporal-formatted serials leave the engine as native values.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TemporalEgress {
@@ -979,6 +1025,9 @@ pub struct EvalConfig {
     /// Workbook date system: Excel 1900 (default) or 1904.
     pub date_system: DateSystem,
 
+    /// Application rules where spreadsheet applications differ (see [`Dialect`]).
+    pub dialect: Dialect,
+
     /// Public temporal materialisation policy.
     pub temporal_egress: TemporalEgress,
 
@@ -1090,6 +1139,7 @@ impl Default for EvalConfig {
             max_overlay_memory_bytes: None,
             max_changelog_events: None,
             date_system: DateSystem::Excel1900,
+            dialect: Dialect::Excel,
             temporal_egress: TemporalEgress::default(),
             formula_parse_policy: FormulaParsePolicy::Strict,
             defer_graph_building: false,
@@ -1172,6 +1222,12 @@ impl EvalConfig {
     #[inline]
     pub fn with_date_system(mut self, system: DateSystem) -> Self {
         self.date_system = system;
+        self
+    }
+
+    #[inline]
+    pub fn with_dialect(mut self, dialect: Dialect) -> Self {
+        self.dialect = dialect;
         self
     }
 

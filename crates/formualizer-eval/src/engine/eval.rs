@@ -20925,6 +20925,10 @@ where
     fn date_system(&self) -> crate::engine::DateSystem {
         self.config.date_system
     }
+
+    fn dialect(&self) -> crate::engine::Dialect {
+        self.config.dialect
+    }
     /// New: resolve a reference into a RangeView (Phase 2 API)
     fn resolve_range_view<'c>(
         &'c self,

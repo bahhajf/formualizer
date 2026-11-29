@@ -574,6 +574,15 @@ impl<R: EvaluationContext> EvaluationContext for GuardedResolver<R> {
             || self.inner.date_system(),
         )
     }
+    fn dialect(&self) -> crate::engine::Dialect {
+        let label = Label("dialect", None);
+        external_callbacks::optional_callback(
+            &self.callbacks,
+            label,
+            || FALLBACK.dialect(),
+            || self.inner.dialect(),
+        )
+    }
     fn build_lookup_index(
         &self,
         _view: &RangeView<'_>,

@@ -46,11 +46,25 @@ pub(crate) fn finalize_published_calc_result(value: CalcValue<'_>, max_cells: u3
 /// coercion results; stored blank cells remain `Empty` because only formula
 /// publication calls this function.
 pub(crate) fn finalize_formula_result(value: LiteralValue) -> LiteralValue {
+    finalize_formula_result_in(value, super::Dialect::Excel)
+}
+
+/// [`finalize_formula_result`] under `dialect`: LibreOffice keeps a blank-cell
+/// passthrough empty, so it compares equal to both `""` and `0`.
+pub(crate) fn finalize_formula_result_in(
+    value: LiteralValue,
+    dialect: super::Dialect,
+) -> LiteralValue {
     match value {
+        LiteralValue::Empty if dialect == super::Dialect::LibreOffice => LiteralValue::Empty,
         LiteralValue::Empty => LiteralValue::Number(0.0),
         LiteralValue::Array(rows) => LiteralValue::Array(
             rows.into_iter()
-                .map(|row| row.into_iter().map(finalize_formula_result).collect())
+                .map(|row| {
+                    row.into_iter()
+                        .map(|v| finalize_formula_result_in(v, dialect))
+                        .collect()
+                })
                 .collect(),
         ),
         other => other,
@@ -138,7 +152,7 @@ impl<R: crate::traits::EvaluationContext> super::Engine<R> {
         } else {
             value
         };
-        finalize_formula_result(value)
+        finalize_formula_result_in(value, self.config.dialect)
     }
 
     pub(super) fn materialize_formula_result(

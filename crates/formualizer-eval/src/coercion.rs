@@ -59,6 +59,77 @@ pub(crate) fn date_text_serial(system: DateSystem, text: &str) -> Option<f64> {
     formualizer_common::parse_excel_datetime_text_to_serial_for(system, &text)
 }
 
+/// [`date_text_serial`] under `dialect`'s text conversion: LibreOffice reads
+/// only ISO 8601 dates and times (`"2023-02-28"`, `"2023-02-28 13:30"`,
+/// `"13:30"`) as numbers, so other date text stays text.
+pub(crate) fn date_text_serial_in(
+    system: DateSystem,
+    dialect: crate::engine::Dialect,
+    text: &str,
+) -> Option<f64> {
+    if dialect == crate::engine::Dialect::LibreOffice && !is_iso_date_or_time(text) {
+        return None;
+    }
+    date_text_serial(system, text)
+}
+
+/// `YYYY-M-D`, optionally followed by `T` or a space and a time, or a time
+/// `H:MM[:SS[.fff]]` alone.
+fn is_iso_date_or_time(text: &str) -> bool {
+    fn digits(s: &str, min: usize, max: usize) -> bool {
+        (min..=max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+    }
+    fn time(s: &str) -> bool {
+        let mut parts = s.split(':');
+        let (Some(h), Some(m)) = (parts.next(), parts.next()) else {
+            return false;
+        };
+        let sec_ok = match parts.next() {
+            None => true,
+            Some(sec) => {
+                let (whole, frac) = sec.split_once('.').unwrap_or((sec, "0"));
+                digits(whole, 2, 2) && digits(frac, 1, 9)
+            }
+        };
+        parts.next().is_none() && digits(h, 1, 2) && digits(m, 2, 2) && sec_ok
+    }
+    let text = text.trim();
+    let (date, rest) = match text.find(['T', 't', ' ']) {
+        Some(at) => (&text[..at], Some(&text[at + 1..])),
+        None => (text, None),
+    };
+    let mut ymd = date.split('-');
+    let is_date = matches!(
+        (ymd.next(), ymd.next(), ymd.next(), ymd.next()),
+        (Some(y), Some(m), Some(d), None) if digits(y, 4, 4) && digits(m, 1, 2) && digits(d, 1, 2)
+    );
+    match rest {
+        Some(t) if is_date => time(t.trim()),
+        Some(_) => false,
+        None => is_date || time(text),
+    }
+}
+
+/// [`to_serial_lenient`] under `dialect`'s text conversion.
+pub(crate) fn to_serial_lenient_in(
+    value: &LiteralValue,
+    system: DateSystem,
+    dialect: crate::engine::Dialect,
+) -> Result<f64, ExcelError> {
+    match value {
+        LiteralValue::Text(s) if dialect == crate::engine::Dialect::LibreOffice => {
+            crate::locale::Locale::invariant()
+                .parse_number_invariant(s)
+                .or_else(|| date_text_serial_in(system, dialect, s))
+                .ok_or_else(|| {
+                    ExcelError::new(ExcelErrorKind::Value)
+                        .with_message(format!("Cannot convert '{s}' to a date serial"))
+                })
+        }
+        _ => to_serial_lenient(value, system),
+    }
+}
+
 /// Lenient serial coercion for arguments that Excel reads as a date.
 ///
 /// As [`to_number_lenient`], except that date-bearing literals are converted
@@ -139,11 +210,12 @@ pub(crate) fn to_arithmetic_number_with_locale(
     value: &LiteralValue,
     loc: &crate::locale::Locale,
     system: DateSystem,
+    dialect: crate::engine::Dialect,
 ) -> Result<f64, ExcelError> {
     match value {
         LiteralValue::Text(s) => loc
             .parse_number_invariant(s)
-            .or_else(|| date_text_serial(system, s))
+            .or_else(|| date_text_serial_in(system, dialect, s))
             .ok_or_else(|| {
                 ExcelError::new(ExcelErrorKind::Value)
                     .with_message(format!("Cannot convert '{s}' to arithmetic operand"))

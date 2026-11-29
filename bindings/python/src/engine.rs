@@ -58,6 +58,7 @@ pub(crate) fn merge_python_eval_config(base: &mut EvalConfig, python_config: &Ev
     base.case_sensitive_tables = python_config.case_sensitive_tables;
     base.warmup = python_config.warmup.clone();
     base.date_system = python_config.date_system;
+    base.dialect = python_config.dialect;
     base.formula_plane_mode = python_config.formula_plane_mode;
     base.evaluation_budgets = python_config.evaluation_budgets.clone();
     base.cycle = python_config.cycle;
@@ -300,6 +301,21 @@ impl PyEvaluationConfig {
             }
         };
         self.inner.date_system = date_system;
+        Ok(())
+    }
+
+    /// Application rules where spreadsheet applications differ: "excel"
+    /// (default) or "libreoffice".
+    #[getter]
+    pub fn get_dialect(&self) -> String {
+        self.inner.dialect.to_string()
+    }
+
+    #[setter]
+    pub fn set_dialect(&mut self, value: String) -> PyResult<()> {
+        self.inner.dialect = value
+            .parse()
+            .map_err(PyErr::new::<pyo3::exceptions::PyValueError, _>)?;
         Ok(())
     }
 

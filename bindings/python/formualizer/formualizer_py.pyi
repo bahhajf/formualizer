@@ -516,6 +516,14 @@ class EvaluationConfig:
     @date_system.setter
     def date_system(self, value: builtins.str) -> None: ...
     @property
+    def dialect(self) -> builtins.str:
+        r"""
+        Application rules where spreadsheet applications differ: "excel"
+        (default) or "libreoffice".
+        """
+    @dialect.setter
+    def dialect(self, value: builtins.str) -> None: ...
+    @property
     def cycle_detection(self) -> builtins.str:
         r"""
         Cycle detection mode: `"static"` (every static SCC is stamped `#CIRC`,

@@ -956,6 +956,9 @@ impl<'a, R: EvaluationContext, S: ReadSink> EvaluationContext for RecordingConte
     fn date_system(&self) -> crate::engine::DateSystem {
         self.engine.date_system()
     }
+    fn dialect(&self) -> crate::engine::Dialect {
+        self.engine.dialect()
+    }
     fn build_lookup_index(
         &self,
         view: &RangeView<'_>,

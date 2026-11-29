@@ -852,12 +852,12 @@
     "sha256": "c4b146d776340c748e8b43e857ac46b861f6193f76011e69aa95496aee334fbf"
   },
   "docs-site/content/docs/reference/functions/logical-ext/iferror.mdx": {
-    "date": "2026-11-28",
-    "sha256": "b3a48458c9cc3617837bff45f3c2e4597629cb54a9f45bb22a9c31fb891d38d0"
+    "date": "2026-11-29",
+    "sha256": "1aa223aa07f4f9af9ed961e9ce27739751ff7e10ba8153dbae084d7abaf88f70"
   },
   "docs-site/content/docs/reference/functions/logical-ext/ifna.mdx": {
-    "date": "2026-11-28",
-    "sha256": "a5deda5315b6c8bffffbf886defd09edddbe6bc975cd463dd90afa1204465f60"
+    "date": "2026-11-29",
+    "sha256": "9bf83e5301ad65e129de88e9bec0c47642a00c5be87b3cbd86b4cd7507feccff"
   },
   "docs-site/content/docs/reference/functions/logical-ext/ifs.mdx": {
     "date": "2026-11-28",

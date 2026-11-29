@@ -103,9 +103,11 @@ impl Function for ValueFn {
         let s = to_text(&args[0])?;
         // Text in a date or time format is a number too (`VALUE("12/31/00")`
         // is 36891).
-        let Some(n) = ctx.locale().parse_number_invariant(&s).or_else(|| {
-            formualizer_common::parse_excel_datetime_text_to_serial_for(ctx.date_system(), &s)
-        }) else {
+        let Some(n) = ctx
+            .locale()
+            .parse_number_invariant(&s)
+            .or_else(|| crate::coercion::date_text_serial_in(ctx.date_system(), ctx.dialect(), &s))
+        else {
             return Ok(crate::traits::CalcValue::Scalar(LiteralValue::Error(
                 ExcelError::new_value(),
             )));
@@ -376,9 +378,13 @@ impl Function for TextFn {
             LiteralValue::Text(t) => match ctx.locale().parse_number_invariant(&t).or_else(|| {
                 // Date and time text is a number to Excel
                 // (`TEXT("4/19/2001","yyyy")` is `2001`).
-                formualizer_common::parse_excel_datetime_text_to_serial_for(ctx.date_system(), &t)
+                crate::coercion::date_text_serial_in(ctx.date_system(), ctx.dialect(), &t)
             }) {
                 Some(n) => n,
+                // LibreOffice returns text it cannot read as a number as it is.
+                None if ctx.dialect() == crate::engine::Dialect::LibreOffice => {
+                    return Ok(crate::traits::CalcValue::Scalar(LiteralValue::Text(t)));
+                }
                 None => {
                     // Excel returns the text argument unchanged only when it is
                     // *clearly* non-numeric (e.g. =TEXT("abc","00") -> "abc"). Text
@@ -425,11 +431,22 @@ impl Function for TextFn {
             }
             _ => 0.0,
         };
-        Ok(format_text_number(ctx.date_system(), num, &fmt).finish(ctx))
+        Ok(format_text_number(
+            ctx.date_system(),
+            num,
+            &fmt,
+            ctx.dialect() == crate::engine::Dialect::LibreOffice,
+        )
+        .finish(ctx))
     }
 }
 
-fn format_text_number(system: crate::engine::DateSystem, num: f64, fmt: &str) -> TextOutcome {
+fn format_text_number(
+    system: crate::engine::DateSystem,
+    num: f64,
+    fmt: &str,
+    epoch_1899: bool,
+) -> TextOutcome {
     match super::number_format::format_number(num, fmt) {
         Ok(text) => {
             return TextOutcome::Covered(LiteralValue::Text(text));
@@ -439,7 +456,7 @@ fn format_text_number(system: crate::engine::DateSystem, num: f64, fmt: &str) ->
         }
         Err(super::number_format::Fallback::Unsupported) => {}
     }
-    match super::date_format::format_datetime_outcome(system, num, fmt) {
+    match super::date_format::format_datetime_outcome(system, num, fmt, epoch_1899) {
         Ok(super::date_format::DateFormatOutcome::Covered(text)) => {
             return TextOutcome::Covered(LiteralValue::Text(text));
         }

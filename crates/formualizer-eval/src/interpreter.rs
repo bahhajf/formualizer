@@ -1845,11 +1845,13 @@ impl<'a> Interpreter<'a> {
                     &left,
                     &self.context.locale(),
                     self.context.date_system(),
+                    self.context.dialect(),
                 );
                 let b = crate::coercion::to_arithmetic_number_with_locale(
                     &right,
                     &self.context.locale(),
                     self.context.date_system(),
+                    self.context.dialect(),
                 );
                 match (a, b) {
                     (Ok(a), Ok(b)) => {
@@ -2798,6 +2800,7 @@ impl<'a> Interpreter<'a> {
             &v,
             &self.context.locale(),
             self.context.date_system(),
+            self.context.dialect(),
         ) {
             Ok(n) => match unary_f64(op, n) {
                 Ok(n2) => Ok(LiteralValue::Number(n2)),
@@ -2997,11 +3000,13 @@ impl<'a> Interpreter<'a> {
                 &l,
                 &self.context.locale(),
                 self.context.date_system(),
+                self.context.dialect(),
             );
             let b = crate::coercion::to_arithmetic_number_with_locale(
                 &r,
                 &self.context.locale(),
                 self.context.date_system(),
+                self.context.dialect(),
             );
             match (a, b) {
                 (Ok(a), Ok(b)) => {

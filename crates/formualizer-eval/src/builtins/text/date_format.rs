@@ -84,7 +84,7 @@ pub(super) fn format_datetime(
     value: f64,
     code: &str,
 ) -> Result<String, Fallback> {
-    format_datetime_outcome(system, value, code).and_then(|outcome| match outcome {
+    format_datetime_outcome(system, value, code, false).and_then(|outcome| match outcome {
         DateFormatOutcome::Covered(text)
         | DateFormatOutcome::UnverifiedLocale(text)
         | DateFormatOutcome::UnverifiedConditionalRouting(text) => Ok(text),
@@ -101,10 +101,15 @@ pub(super) enum DateFormatOutcome {
     UnverifiedConditionalInvalid,
 }
 
+///
+/// With `epoch_1899`, serials before 1 March 1900 count from 30 December 1899
+/// with no 29 February 1900, as LibreOffice shows them (`0` is
+/// 30 December 1899 rather than Excel's 0 January 1900).
 pub(super) fn format_datetime_outcome(
     system: DateSystem,
     value: f64,
     code: &str,
+    epoch_1899: bool,
 ) -> Result<DateFormatOutcome, Fallback> {
     if !value.is_finite() {
         return Err(Fallback::Unsupported);
@@ -123,7 +128,7 @@ pub(super) fn format_datetime_outcome(
     };
     // Every exit after positional selection is provisional when conditional
     // routing is unresolved. Structural/split errors above are independent.
-    match format_selected_section(system, section, magnitude, automatic_minus) {
+    match format_selected_section(system, section, magnitude, automatic_minus, epoch_1899) {
         Err(Fallback::Invalid) if parsed.conditional_routing => {
             Ok(DateFormatOutcome::UnverifiedConditionalInvalid)
         }
@@ -143,6 +148,7 @@ fn format_selected_section(
     section: &str,
     magnitude: f64,
     automatic_minus: bool,
+    epoch_1899: bool,
 ) -> Result<(String, bool), Fallback> {
     let (tokens, unverified_locale) = tokenize(section)?;
     if !tokens.iter().any(Token::is_code) {
@@ -154,7 +160,7 @@ fn format_selected_section(
     if automatic_minus {
         return Err(Fallback::Invalid);
     }
-    let text = render(system, magnitude, &tokens)?;
+    let text = render(system, magnitude, &tokens, epoch_1899)?;
     Ok((text, unverified_locale))
 }
 
@@ -329,7 +335,12 @@ fn pad(value: u64, width: usize) -> String {
     format!("{value:0width$}", width = width.min(2))
 }
 
-fn render(system: DateSystem, value: f64, tokens: &[Token]) -> Result<String, Fallback> {
+fn render(
+    system: DateSystem,
+    value: f64,
+    tokens: &[Token],
+    epoch_1899: bool,
+) -> Result<String, Fallback> {
     let digits = tokens
         .iter()
         .filter_map(|token| match token {
@@ -349,8 +360,18 @@ fn render(system: DateSystem, value: f64, tokens: &[Token]) -> Result<String, Fa
         ticks -= ticks_per_day;
         days += 1.0;
     }
-    let parts =
-        try_serial_to_display_date_parts_for(system, days).map_err(|_| Fallback::Invalid)?;
+    let parts = if epoch_1899 && system == DateSystem::Excel1900 && days < 61.0 {
+        let date = chrono::NaiveDate::from_ymd_opt(1899, 12, 30)
+            .and_then(|epoch| epoch.checked_add_days(chrono::Days::new(days as u64)))
+            .ok_or(Fallback::Invalid)?;
+        formualizer_common::ExcelDateParts {
+            year: chrono::Datelike::year(&date),
+            month: chrono::Datelike::month(&date),
+            day: chrono::Datelike::day(&date),
+        }
+    } else {
+        try_serial_to_display_date_parts_for(system, days).map_err(|_| Fallback::Invalid)?
+    };
     let whole_days = days as u64;
     let weekday = match system {
         DateSystem::Excel1900 => (whole_days % 7) as usize,
